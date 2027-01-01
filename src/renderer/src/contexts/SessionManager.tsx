@@ -75,13 +75,8 @@ export function SessionManagerProvider({
       if (isOk(result)) {
         if (result.value) {
           setCurrentSession(result.value)
-          // Update model selection from session
-          if (result.value.providerConfigId && result.value.modelId) {
-            setModelSelection({
-              providerConfigId: result.value.providerConfigId,
-              modelId: result.value.modelId
-            })
-          }
+          const { providerConfigId, modelId } = result.value
+          setModelSelection(providerConfigId && modelId ? { providerConfigId, modelId } : null)
         } else {
           logger.warn(`Session ${sessionId} not found`)
           setCurrentSession(null)
@@ -262,6 +257,7 @@ export function SessionManagerProvider({
     async (sessionId: string) => {
       try {
         setCurrentSessionId(sessionId)
+        setModelSelection(null)
 
         // Save last session ID
         await window.backend.setLastSessionId(sessionId)

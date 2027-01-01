@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { SessionManagerProvider, useSessionManager } from '@renderer/contexts/SessionManager'
 import { ok } from '@common/result'
@@ -340,6 +340,42 @@ describe('SessionManager Context', () => {
         expect(window.backend.setLastSessionId).toHaveBeenCalledWith('session-2')
         expect(screen.getByTestId('session-id')).toHaveTextContent('session-2')
       })
+    })
+
+    it.each([
+      { providerConfigId: null, modelId: null },
+      { providerConfigId: null, modelId: 'model-2' },
+      { providerConfigId: 'provider-2', modelId: null }
+    ])('clears the previous model when switching to %o', async (partial) => {
+      const saved = { providerConfigId: 'provider-1', modelId: 'model-1' }
+      const session: ChatSessionWithMessages = {
+        id: 'first',
+        title: 'First',
+        createdAt: '2025-11-13T10:00:00.000Z',
+        updatedAt: '2025-11-13T10:00:00.000Z',
+        dataSchemaVersion: 1,
+        messageCount: 0,
+        messages: [],
+        ...saved
+      }
+      window.backend.getLastSessionId = vi.fn().mockResolvedValue(ok('first'))
+      window.backend.listChatSessions = vi.fn().mockResolvedValue(ok([]))
+      window.backend.setLastSessionId = vi.fn().mockResolvedValue(ok(undefined))
+      window.backend.getChatSession = vi
+        .fn()
+        .mockImplementation(async (id: string) =>
+          ok(id === 'first' ? session : { ...session, id, ...partial })
+        )
+
+      const { result } = renderHook(() => useSessionManager(), { wrapper: SessionManagerProvider })
+      await waitFor(() => expect(result.current.modelSelection).toEqual(saved))
+
+      await act(() => result.current.switchSession('second'))
+      expect(result.current.currentSession?.id).toBe('second')
+      expect(result.current.modelSelection).toBeNull()
+
+      await act(() => result.current.switchSession('first'))
+      expect(result.current.modelSelection).toEqual(saved)
     })
 
     it('should update model selection from session', async () => {
